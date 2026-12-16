@@ -1,0 +1,115 @@
+name: Playwright UI tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: playwright-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Проверка проекта
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - name: Проверить синтаксис тестов
+        run: |
+          node --check playwright.config.js
+          find tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Проверить список сценариев
+        run: npx playwright test --list
+
+  ui:
+    name: UI-тесты
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      juice-shop:
+        image: bkimminich/juice-shop:v20.4.0
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - name: Установить Chromium и системные зависимости
+        run: npx playwright install --with-deps chromium
+      - name: Дождаться готовности Juice Shop
+        run: curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:3000/ > /dev/null
+      - name: Запустить все тесты
+        id: tests
+        env:
+          BASE_URL: http://127.0.0.1:3000
+        run: npm test
+      - name: Сохранить HTML-отчёт и артефакты
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish-report:
+    name: Опубликовать отчёт
+    needs: ui
+    if: >-
+      !cancelled() &&
+      (needs.ui.result == 'success' || needs.ui.result == 'failure') &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Скачать HTML-отчёт
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-report
+          path: report-artifact
+
+      - name: Подготовить статический сайт
+        run: |
+          report_dir="$(find report-artifact -type f -name index.html -path '*/playwright-report/*' -printf '%h\n' | head -n 1)"
+          test -n "$report_dir"
+          mkdir report-site
+          cp -a "$report_dir"/. report-site/
+          touch report-site/.nojekyll
+
+      - name: Загрузить отчёт для GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: report-site
+
+      - name: Опубликовать на GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

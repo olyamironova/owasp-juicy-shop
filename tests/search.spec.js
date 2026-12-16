@@ -1,8 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const { JuiceShop, attachResults, sortedNames } = require('./helpers/juice-shop');
 
-// IDs follow ПР7_2-2.docx; the inserted berr case is TC04 in that version.
-// Для учебного прогона изменены ожидания TC01, TC02 и TC04; имена сохранены.
+// IDs follow ПР7_2.docx; the berr case is TC04.
 test.describe('Поиск товаров Juice Shop', () => {
   let shop;
 
@@ -16,14 +15,17 @@ test.describe('Поиск товаров Juice Shop', () => {
       await test.step('Найти Apple Juice (1000ml)', () => shop.search('Apple Juice (1000ml)'));
       // The report explicitly does not require exactly one matching product.
       await attachResults(testInfo, 'full-name-results', await shop.results());
-      await expect(shop.product('Banana Juice (1000ml)')).toBeVisible();
+      await expect(shop.product('Apple Juice (1000ml)')).toBeVisible();
     });
 
     test('TC02 Поиск по части названия Apple', async ({}, testInfo) => {
       await test.step('Найти Apple', () => shop.search('Apple'));
       const result = await shop.results();
       await attachResults(testInfo, 'partial-name-results', result);
-      expect(result.total).toBe(0);
+      expect(result.names).toEqual(expect.arrayContaining([
+        'Apple Juice (1000ml)',
+        'Apple Pomace',
+      ]));
     });
 
     test('TC03 Несколько совпадений Juice', async ({}, testInfo) => {
@@ -38,7 +40,7 @@ test.describe('Поиск товаров Juice Shop', () => {
       await test.step('Найти berr', () => shop.search('berr'));
       const result = await shop.results();
       await attachResults(testInfo, 'berr-results', result);
-      expect(result.names).not.toContain('Berry Juice (1000ml)');
+      expect(result.names).toContain('Berry Juice (1000ml)');
     });
   });
 
