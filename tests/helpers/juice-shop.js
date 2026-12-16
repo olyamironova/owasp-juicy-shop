@@ -39,7 +39,7 @@ class JuiceShop {
   }
 
   async expectQueryHeading(query) {
-    const title = query.trim() ? `Search Results - ${query.trim()}` : 'All Products';
+    const title = query ? `Search Results - ${query.trim()}`.trim() : 'All Products';
     await expect(this.heading).toHaveText(title);
   }
 

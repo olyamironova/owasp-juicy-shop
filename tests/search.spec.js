@@ -110,7 +110,6 @@ test.describe('Поиск товаров Juice Shop', () => {
       expect(sortedNames(restored)).toEqual(sortedNames(initial));
     });
 
-    // The G4 group is named after the empty result case; this closes that gap.
     test('TC14 Запрос без совпадений возвращает пустую выдачу', async ({}, testInfo) => {
       await test.step('Найти заведомо отсутствующий товар', () => shop.search('qzwxecrv'));
       const result = await shop.results();
@@ -118,6 +117,16 @@ test.describe('Поиск товаров Juice Shop', () => {
       expect(result.total).toBe(0);
       expect(result.names).toEqual([]);
       await expect(shop.names).toHaveCount(0);
+    });
+
+    test('TC15 Запрос из одних пробелов @proposed', async ({}, testInfo) => {
+      testInfo.annotations.push({ type: 'proposed', description: 'Предложенное требование: запрос из одних пробелов ведёт себя как пустой.' });
+      const initial = await shop.results();
+      await test.step('Отправить запрос из трёх пробелов', () => shop.search('   '));
+      const result = await shop.results();
+      await attachResults(testInfo, 'spaces-only-results', { initial, result });
+      expect(result.total).toBe(initial.total);
+      expect(sortedNames(result)).toEqual(sortedNames(initial));
     });
   });
 
