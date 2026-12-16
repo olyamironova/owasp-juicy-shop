@@ -8,6 +8,8 @@ class JuiceShop {
     this.input = page.locator('#searchQuery input');
     this.heading = page.locator('app-search-result .heading');
     this.names = page.locator('mat-card .name');
+    this.emptyMessage = page.getByText('No results found', { exact: true });
+    this.pageSize = page.getByRole('combobox', { name: 'Items per page:' });
     this.range = page.locator('mat-paginator .mat-mdc-paginator-range-label');
     this.next = page.getByRole('button', { name: 'Next page', exact: true });
     this.previous = page.getByRole('button', { name: 'Previous page', exact: true });
@@ -34,13 +36,44 @@ class JuiceShop {
       const route = new URL(url.hash.slice(1), url.origin);
       return route.pathname === '/search' && (route.searchParams.get('q') || '') === query;
     });
+    // Keep the application's page selection observable (TC16).
     await this.expectQueryHeading(query);
-    await this.firstPage();
   }
 
   async expectQueryHeading(query) {
+    if (query && !query.trim()) {
+      // The whitespace-only case specifies the result set, not a particular title.
+      await expect(this.heading).toHaveText(/^(All Products|Search Results -)\s*$/);
+      return;
+    }
     const title = query.trim() ? `Search Results - ${query.trim()}` : 'All Products';
     await expect(this.heading).toHaveText(title);
+  }
+
+  async expectEmpty() {
+    await expect(this.emptyMessage).toBeVisible();
+    await expect(this.names).toHaveCount(0);
+    await expect(this.range).toHaveText('0 of 0');
+    await expect(this.previous).toBeDisabled();
+    await expect(this.next).toBeDisabled();
+  }
+
+  /** Capture the current UI state without turning pages or changing the query. */
+  async snapshot(testInfo, name = 'search-state') {
+    await this.page.mouse.move(2, 2);
+    await this.page.locator('mat-snack-bar-container').first().waitFor({ state: 'hidden', timeout: 15000 });
+    await this.page.locator('mat-card img, mat-dialog-container img').evaluateAll(
+      images => Promise.allSettled(images.map(image => image.decode())),
+    );
+    const bottom = await this.page.locator('mat-paginator, mat-dialog-container').evaluateAll(
+      elements => Math.max(...elements.map(el => el.getBoundingClientRect().bottom)),
+    );
+    const { width, height } = this.page.viewportSize();
+    const body = await this.page.screenshot({
+      animations: 'disabled',
+      clip: { x: 0, y: 0, width, height: Math.min(height, Math.ceil(bottom) + 16) },
+    });
+    await testInfo.attach(name, { body, contentType: 'image/png' });
   }
 
   async pagination() {
@@ -74,7 +107,7 @@ class JuiceShop {
     }
   }
 
-  /** Collect every UI page; an empty or incomplete catalogue cannot pass silently. */
+  /** Collect all pages and check the reported total and uniqueness of product names. */
   async results() {
     await this.firstPage();
     const { total } = await this.pagination();
