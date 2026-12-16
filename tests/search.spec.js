@@ -109,6 +109,16 @@ test.describe('Поиск товаров Juice Shop', () => {
       await attachResults(testInfo, 'clear-query', { initial, filtered, restored });
       expect(sortedNames(restored)).toEqual(sortedNames(initial));
     });
+
+    // The G4 group is named after the empty result case; this closes that gap.
+    test('TC14 Запрос без совпадений возвращает пустую выдачу', async ({}, testInfo) => {
+      await test.step('Найти заведомо отсутствующий товар', () => shop.search('qzwxecrv'));
+      const result = await shop.results();
+      await attachResults(testInfo, 'no-match-results', result);
+      expect(result.total).toBe(0);
+      expect(result.names).toEqual([]);
+      await expect(shop.names).toHaveCount(0);
+    });
   });
 
   test.describe('G5 Поиск по знакам препинания', () => {
